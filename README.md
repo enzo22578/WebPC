@@ -4,7 +4,7 @@ Catalogue vitrine en français pour présenter des PC gamers d'occasion assembl�
 
 ## Contenu
 
-- `index.html`, `styles.css`, `app.js`, `config.js` : site responsive en HTML, CSS et JavaScript natif, sans compilation.
+- `index.html`, `styles.css`, `app.js`, `fps-estimator.js`, `config.js` : site responsive en HTML, CSS et JavaScript natif, sans compilation.
 - `data/demo.json` : six exemples fictifs pour prévisualiser le catalogue.
 - `apps-script/Code.gs` : synchronisation Gmail vers Google Sheets.
 - `apps-script/README_SCRIPT.md` : notes spécifiques au script et à son export GitHub facultatif.
@@ -47,6 +47,8 @@ Dans `Annonces`, ajoutez une ligne avec un `id` (identifiant numérique de l'ann
 `CPU: Ryzen 5 5600; GPU: RTX 3060; RAM: 16 Go DDR4; SSD: 1 To NVMe; OS: Windows 11`
 
 Renseignez `image_url` avec une URL directe vers une photo HD. Pour plusieurs images, mettez leurs URL dans `galerie_urls`, séparées par une virgule ou `|`. Ajoutez les FPS de la même façon dans `fps_estimes`, par exemple `Fortnite: 160 FPS; CS2: 200 FPS`. Une cellule vide ou une URL invalide affiche une image de secours. Les champs texte et les valeurs CSV peuvent contenir des accents, virgules ou guillemets.
+
+Si `fps_estimes` est vide, le site fournit automatiquement une fourchette indicative en 1080p élevé à partir des modèles CPU/GPU reconnus dans `specs`. Cet estimateur heuristique n'est pas un benchmark mesuré et peut être imprécis; une valeur saisie dans la feuille est toujours prioritaire. Les GPU non reconnus n'affichent pas de prédiction. La liste des modèles et les paramètres sont dans `fps-estimator.js`.
 
 Passez manuellement le statut à `Vendu` si nécessaire, ou à `Archivé` pour retirer une annonce de la galerie. Les statuts `Supprimé` et `Archivé` ne sont jamais affichés. Un événement de suppression Gmail ne remplace pas un statut `Vendu`.
 

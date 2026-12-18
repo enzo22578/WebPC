@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { estimateFps } from "./fps-estimator.js";
 
 const FIELDS = [
   "id", "titre", "prix", "lien", "lien_vinted", "statut", "specs",
@@ -363,7 +364,9 @@ function openDetails(pc) {
     addSpecRows(info, specs);
   }
 
-  const fps = parsePairs(pc.fps_estimes).filter(({ label, value }) => label && value);
+  const providedFps = parsePairs(pc.fps_estimes).filter(({ label, value }) => label && value);
+  const estimatedFps = providedFps.length === 0;
+  const fps = providedFps.length ? providedFps : estimateFps(pc.specs);
   if (fps.length) {
     info.append(makeElement("h3", "detail-subheading", "Performances estimées"));
     const fpsList = makeElement("div", "fps-list");
@@ -381,7 +384,10 @@ function openDetails(pc) {
       fpsList.append(item);
     });
     info.append(fpsList);
-    info.append(makeElement("p", "fps-note", "Estimations indicatives, variables selon les réglages et les mises à jour des jeux."));
+    const note = estimatedFps
+      ? "Fourchettes calculées à titre indicatif pour du 1080p élevé. Ce ne sont pas des mesures de la configuration ; le processeur, les réglages et les mises à jour peuvent fortement modifier les résultats."
+      : "Estimations indicatives fournies pour cette annonce ; les résultats varient selon les réglages et les mises à jour des jeux.";
+    info.append(makeElement("p", "fps-note", note));
   }
 
   const detailActions = makeElement("div", "detail-actions");

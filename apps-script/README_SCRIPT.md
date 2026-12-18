@@ -24,6 +24,8 @@ Le script peut générer un court commentaire en français lorsqu'un PC est ajou
 4. Exécutez `setupSheets()` pour ajouter l'en-tête `commentaire_ai` à la feuille, puis republiez l'onglet `Annonces` au format CSV pour inclure cette colonne dans les données publiques.
 5. Vérifiez les quotas et tarifs Gemini applicables à votre compte. Le site statique n'appelle jamais Gemini et ne reçoit pas la clé.
 
+Les FPS restent indépendants de Gemini. Si `fps_estimes` est vide, le site peut afficher une fourchette locale indicative pour les GPU/CPU connus; une estimation saisie manuellement dans la feuille est prioritaire. Ce calcul n'est pas une mesure de benchmark.
+
 ## Export GitHub facultatif
 
 `pushToGitHubJson()` est une fonction optionnelle distincte. Elle exporte l'onglet en `data/annonces.json` (ou dans le chemin configuré) via l'API Contents de GitHub. Pour l'utiliser, créez un Fine-Grained Personal Access Token limité au dépôt cible et au droit **Contents: read and write**, puis stockez-le dans **Paramètres du projet > Propriétés du script**. Ajoutez les propriétés `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`; définissez éventuellement `GITHUB_PATH` et `GITHUB_BRANCH`. Ne placez jamais le token dans le code ou dans le Sheet. Une exécution Apps Script peut créer un commit sur la branche indiquée.
