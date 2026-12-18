@@ -11,7 +11,8 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 180 FPS; CS2: 240 FPS; GTA V: 130 FPS; Warzone: 95 FPS",
     "description": "Configuration équilibrée pour jouer en 1080p. Nettoyé, testé en jeu et prêt à l'emploi.",
-    "maj_le": "2026-03-16"
+    "maj_le": "2026-03-16",
+    "commentaire_ai": "Une configuration bien équilibrée pour découvrir le jeu en 1080p, avec une RTX 3060 et un stockage rapide."
   },
   {
     "id": "3012456790",
@@ -25,7 +26,8 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 220 FPS; CS2: 290 FPS; GTA V: 155 FPS; Warzone: 125 FPS",
     "description": "Montage sobre dans un boîtier blanc, flux d'air optimisé et câble management soigné.",
-    "maj_le": "2026-03-12"
+    "maj_le": "2026-03-12",
+    "commentaire_ai": "Un montage blanc soigné qui associe 32 Go de mémoire à une RX 6700 XT."
   },
   {
     "id": "3012456791",
@@ -39,7 +41,8 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 200 FPS; CS2: 260 FPS; GTA V: 145 FPS; Warzone: 110 FPS",
     "description": "Petit format polyvalent, idéal pour un bureau compact sans sacrifier les performances.",
-    "maj_le": "2026-03-08"
+    "maj_le": "2026-03-08",
+    "commentaire_ai": "Une tour compacte qui mise sur la RTX 4060 et le Core i5 pour un setup polyvalent."
   },
   {
     "id": "3012456792",
@@ -53,7 +56,8 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 150 FPS; CS2: 190 FPS; GTA V: 110 FPS",
     "description": "Un premier PC gaming fiable, assemblé et testé avant son départ.",
-    "maj_le": "2026-02-20"
+    "maj_le": "2026-02-20",
+    "commentaire_ai": "Ce premier setup a trouvé son joueur. Merci à toutes les personnes qui se sont intéressées à ce montage."
   },
   {
     "id": "3012456793",
@@ -67,7 +71,8 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 240 FPS; CS2: 320 FPS; GTA V: 170 FPS; Warzone: 140 FPS",
     "description": "Configuration haut de gamme 1440p avec températures vérifiées en charge.",
-    "maj_le": "2026-02-04"
+    "maj_le": "2026-02-04",
+    "commentaire_ai": "Ce montage RTX 3070 a rejoint son nouveau setup. Merci pour votre intérêt !"
   },
   {
     "id": "3012456794",
@@ -81,6 +86,7 @@
     "galerie_urls": "",
     "fps_estimes": "Fortnite: 125 FPS; CS2: 160 FPS; GTA V: 95 FPS",
     "description": "Une machine accessible pour découvrir le jeu sur PC.",
-    "maj_le": "2026-01-18"
+    "maj_le": "2026-01-18",
+    "commentaire_ai": "Une première configuration gaming accessible qui a trouvé preneur. Merci pour votre confiance."
   }
 ]

@@ -32,9 +32,11 @@ Le site n'inclut ni e-mail personnel ni secret. Les champs saisis dans la feuill
 6. Dans Sheets, publiez l'onglet `Annonces` sur le Web au format CSV. Copiez l'URL de publication dans `SHEET_CSV_URL`. Vous pouvez aussi utiliser `https://docs.google.com/spreadsheets/d/ID_DU_SHEET/gviz/tq?tqx=out:csv&sheet=Annonces` si les droits de partage le permettent.
 7. Testez le lien CSV dans une fenêtre privée : la feuille doit être accessible en lecture publique pour que le site statique la charge. Ne publiez pas de données privées dans cette feuille.
 
-Le format exact des colonnes est :
+Les colonnes principales sont :
 
 `id | titre | prix | lien | lien_vinted | statut | specs | image_url | galerie_urls | fps_estimes | description | maj_le`
+
+Le script ajoute aussi les colonnes `commentaire_ai` et `commentaire_ai_statut` à la fin de la feuille pour les notes facultatives générées par Gemini. La première est affichée sur le site; la seconde sert de marqueur interne. Elles sont facultatives pour le site; republiez la feuille en CSV après leur ajout.
 
 Le statut doit être `En ligne`, `Vendu`, `Supprimé` ou `Archivé`. Les champs enrichis (`lien_vinted`, `specs`, `image_url`, `galerie_urls`, `fps_estimes`, `description`) sont remplis manuellement et ne sont pas écrasés par le script.
 

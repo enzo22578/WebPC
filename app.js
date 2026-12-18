@@ -2,8 +2,9 @@ import { config } from "./config.js";
 
 const FIELDS = [
   "id", "titre", "prix", "lien", "lien_vinted", "statut", "specs",
-  "image_url", "galerie_urls", "fps_estimes", "description", "maj_le"
+  "image_url", "galerie_urls", "fps_estimes", "description", "maj_le", "commentaire_ai"
 ];
+const REQUIRED_FIELDS = FIELDS.filter((field) => field !== "commentaire_ai");
 const PLACEHOLDER_IMAGE = "./assets/pc-placeholder.svg";
 const elements = {
   available: document.querySelector("#available-grid"),
@@ -106,7 +107,7 @@ function parseCsv(csvText) {
   if (rows.length === 0) return [];
 
   const headers = rows[0].map((header) => header.trim());
-  const missing = FIELDS.filter((field) => !headers.includes(field));
+  const missing = REQUIRED_FIELDS.filter((field) => !headers.includes(field));
   if (missing.length) {
     throw new Error(`Colonnes CSV manquantes : ${missing.join(", ")}.`);
   }
@@ -235,6 +236,9 @@ function makeCard(pc, sold = false) {
     summary.append(item);
   });
   if (summary.childElementCount) body.append(summary);
+  if (pc.commentaire_ai) {
+    body.append(makeElement("p", "pc-commentary", pc.commentaire_ai));
+  }
 
   const actions = makeElement("div", "card-actions");
   const details = makeElement("button", "button button-outline", "Voir la fiche");
@@ -348,6 +352,11 @@ function openDetails(pc) {
     info.append(makeElement("p", "detail-price", formatPrice(pc.prix)));
   }
   if (pc.description) info.append(makeElement("p", "detail-description", pc.description));
+  if (pc.commentaire_ai) {
+    const commentary = makeElement("p", "detail-commentary", pc.commentaire_ai);
+    commentary.prepend(makeElement("strong", "", "Le mot de l’atelier"));
+    info.append(commentary);
+  }
   const specs = parsePairs(pc.specs);
   if (specs.some(({ label, value }) => label && value)) {
     info.append(makeElement("h3", "detail-subheading", "Caractéristiques"));

@@ -14,6 +14,16 @@ Les nouveaux messages individuels des fils Gmail sont triés du plus ancien au p
 
 Les courriels de suppression font passer les lignes correspondantes à `Supprimé`, sauf si leur statut est déjà `Vendu`. Le site ne montre ni les annonces `Supprimé` ni `Archivé`.
 
+## Commentaires générés par Gemini (facultatif)
+
+Le script peut générer un court commentaire en français lorsqu'un PC est ajouté ou passe en `Vendu`, y compris si vous ajoutez la ligne ou modifiez le statut directement dans Sheets. Il ne remplace pas le champ manuel `description` : le texte est enregistré dans une nouvelle colonne `commentaire_ai`, ajoutée par `setupSheets()`, puis affiché sur les cartes et dans la fiche. Une colonne `commentaire_ai_statut` garde trace du statut pour lequel le texte a été généré, afin d'éviter les appels répétés et de régénérer le commentaire lors du passage en vendu. Si Gemini n'est pas configuré ou répond avec une erreur, la synchronisation continue et le problème est indiqué dans le journal d'exécution Apps Script.
+
+1. Révoquez toute clé Gemini déjà partagée dans une conversation ou ailleurs et créez-en une nouvelle dans Google AI Studio.
+2. Dans Apps Script, ouvrez **Paramètres du projet > Propriétés du script** et ajoutez `GEMINI_API_KEY` avec la nouvelle clé. Ne la collez ni dans le code, ni dans GitHub, ni dans la feuille.
+3. Facultatif : ajoutez `GEMINI_MODEL` (valeur par défaut : `gemini-2.5-flash`) si vous souhaitez sélectionner un modèle disponible pour votre clé.
+4. Exécutez `setupSheets()` pour ajouter l'en-tête `commentaire_ai` à la feuille, puis republiez l'onglet `Annonces` au format CSV pour inclure cette colonne dans les données publiques.
+5. Vérifiez les quotas et tarifs Gemini applicables à votre compte. Le site statique n'appelle jamais Gemini et ne reçoit pas la clé.
+
 ## Export GitHub facultatif
 
 `pushToGitHubJson()` est une fonction optionnelle distincte. Elle exporte l'onglet en `data/annonces.json` (ou dans le chemin configuré) via l'API Contents de GitHub. Pour l'utiliser, créez un Fine-Grained Personal Access Token limité au dépôt cible et au droit **Contents: read and write**, puis stockez-le dans **Paramètres du projet > Propriétés du script**. Ajoutez les propriétés `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`; définissez éventuellement `GITHUB_PATH` et `GITHUB_BRANCH`. Ne placez jamais le token dans le code ou dans le Sheet. Une exécution Apps Script peut créer un commit sur la branche indiquée.
