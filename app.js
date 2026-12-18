@@ -40,6 +40,29 @@ function normalizeRecord(record) {
   return Object.fromEntries(FIELDS.map((field) => [field, text(record[field])]));
 }
 
+function normalizeStatus(value) {
+  return text(value).replace(/\s+/g, " ").toLocaleLowerCase("fr");
+}
+
+function parseDate(value) {
+  const dateText = text(value);
+  const frenchDate = dateText.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (frenchDate) {
+    const [, dayText, monthText, yearText] = frenchDate;
+    const day = Number(dayText);
+    const month = Number(monthText);
+    const year = Number(yearText);
+    const date = new Date(year, month - 1, day);
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) {
+      return date;
+    }
+    return null;
+  }
+  if (!dateText) return null;
+  const date = new Date(dateText);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function parseCsv(csvText) {
   const rows = [];
   let row = [];
@@ -126,8 +149,8 @@ function formatPrice(value) {
 }
 
 function formatDate(value) {
-  const date = new Date(value);
-  if (!value || Number.isNaN(date.getTime())) return "";
+  const date = parseDate(value);
+  if (!date) return "";
   return new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
@@ -151,10 +174,14 @@ function makeAnchor(url, label, className, newTab = true) {
 }
 
 function setImage(image, url) {
+  const placeholderUrl = new URL(PLACEHOLDER_IMAGE, document.baseURI).href;
+  if (image.dataset.fallbackHandler !== "attached") {
+    image.addEventListener("error", () => {
+      if (image.src !== placeholderUrl) image.src = placeholderUrl;
+    });
+    image.dataset.fallbackHandler = "attached";
+  }
   image.src = safeHttpUrl(url) || PLACEHOLDER_IMAGE;
-  image.addEventListener("error", () => {
-    if (image.getAttribute("src") !== PLACEHOLDER_IMAGE) image.src = PLACEHOLDER_IMAGE;
-  }, { once: true });
 }
 
 function fillConfig() {
@@ -197,7 +224,7 @@ function makeCard(pc, sold = false) {
   if (sold && config.SHOW_SOLD_PRICES && formatPrice(pc.prix)) titleRow.append(makeElement("strong", "card-price", formatPrice(pc.prix)));
   body.append(titleRow);
 
-  const specs = parsePairs(pc.specs);
+  const specs = parsePairs(pc.specs).filter(({ value }) => value);
   const summary = makeElement("div", "spec-summary");
   const chosen = ["CPU", "GPU", "RAM", "Stockage", "SSD"];
   const shown = specs.filter((spec) => chosen.some((label) => spec.label.toLowerCase().startsWith(label.toLowerCase()))).slice(0, 4);
@@ -226,7 +253,7 @@ function makeCard(pc, sold = false) {
 
 function render() {
   const query = text(elements.search.value).toLocaleLowerCase("fr");
-  const available = pcs.filter((pc) => pc.statut === "En ligne")
+  const available = pcs.filter((pc) => normalizeStatus(pc.statut) === "en ligne")
     .filter((pc) => !query || [pc.titre, pc.specs, pc.description].join(" ").toLocaleLowerCase("fr").includes(query));
   const sort = elements.sort.value;
   available.sort((first, second) => {
@@ -234,9 +261,9 @@ function render() {
       const difference = Number(first.prix) - Number(second.prix);
       if (Number.isFinite(difference) && difference !== 0) return sort === "price-asc" ? difference : -difference;
     }
-    return new Date(second.maj_le || 0) - new Date(first.maj_le || 0);
+    return (parseDate(second.maj_le)?.getTime() || 0) - (parseDate(first.maj_le)?.getTime() || 0);
   });
-  const sold = pcs.filter((pc) => pc.statut === "Vendu");
+  const sold = pcs.filter((pc) => normalizeStatus(pc.statut) === "vendu");
 
   elements.available.replaceChildren(...available.map((pc) => makeCard(pc)));
   elements.sold.replaceChildren(...sold.map((pc) => makeCard(pc, true)));
@@ -247,18 +274,20 @@ function render() {
 }
 
 function addSpecRows(container, specs) {
+  const validSpecs = specs.filter(({ label, value }) => label && value);
+  if (!validSpecs.length) return;
   const grid = makeElement("dl", "detail-specs");
-  specs.forEach(({ label, value }) => {
-    if (!label || !value) return;
+  validSpecs.forEach(({ label, value }) => {
     grid.append(makeElement("dt", "", label), makeElement("dd", "", value));
   });
-  if (grid.childElementCount) container.append(grid);
-  else container.append(makeElement("p", "muted-copy", "Caractéristiques à venir."));
+  container.append(grid);
 }
 
 function openDetails(pc) {
   lastFocusedElement = document.activeElement;
   elements.dialogContent.replaceChildren();
+  const isSold = normalizeStatus(pc.statut) === "vendu";
+  const isAvailable = normalizeStatus(pc.statut) === "en ligne";
   const layout = makeElement("div", "detail-layout");
   const gallery = makeElement("section", "detail-gallery");
   gallery.setAttribute("aria-label", "Galerie de photos");
@@ -279,7 +308,7 @@ function openDetails(pc) {
     next.setAttribute("aria-label", "Photo suivante");
     const updateGallery = (index) => {
       currentIndex = (index + images.length) % images.length;
-      mainImage.src = images[currentIndex];
+      setImage(mainImage, images[currentIndex]);
       thumbnails.querySelectorAll("button").forEach((button, buttonIndex) => {
         button.setAttribute("aria-current", String(buttonIndex === currentIndex));
       });
@@ -308,20 +337,24 @@ function openDetails(pc) {
   const info = makeElement("section", "detail-info");
   const badge = makeElement(
     "span",
-    `status-badge${pc.statut === "Vendu" ? " badge-sold" : ""}`,
-    pc.statut === "Vendu" ? "VENDU" : pc.statut
+    `status-badge${isSold ? " badge-sold" : ""}`,
+    isSold ? "VENDU" : "Disponible"
   );
   info.append(badge);
   const detailTitle = makeElement("h2", "detail-title", pc.titre || "PC Gamer");
   detailTitle.id = "dialog-title";
   info.append(detailTitle);
-  if (pc.statut !== "Vendu" && formatPrice(pc.prix)) info.append(makeElement("p", "detail-price", formatPrice(pc.prix)));
-  if (pc.statut === "Vendu" && config.SHOW_SOLD_PRICES && formatPrice(pc.prix)) info.append(makeElement("p", "detail-price", formatPrice(pc.prix)));
+  if ((!isSold || config.SHOW_SOLD_PRICES) && formatPrice(pc.prix)) {
+    info.append(makeElement("p", "detail-price", formatPrice(pc.prix)));
+  }
   if (pc.description) info.append(makeElement("p", "detail-description", pc.description));
-  info.append(makeElement("h3", "detail-subheading", "Caractéristiques"));
-  addSpecRows(info, parsePairs(pc.specs));
+  const specs = parsePairs(pc.specs);
+  if (specs.some(({ label, value }) => label && value)) {
+    info.append(makeElement("h3", "detail-subheading", "Caractéristiques"));
+    addSpecRows(info, specs);
+  }
 
-  const fps = parsePairs(pc.fps_estimes);
+  const fps = parsePairs(pc.fps_estimes).filter(({ label, value }) => label && value);
   if (fps.length) {
     info.append(makeElement("h3", "detail-subheading", "Performances estimées"));
     const fpsList = makeElement("div", "fps-list");
@@ -343,7 +376,7 @@ function openDetails(pc) {
   }
 
   const detailActions = makeElement("div", "detail-actions");
-  if (pc.statut === "En ligne") {
+  if (isAvailable) {
     const buy = makeAnchor(pc.lien, "Acheter en sécurité sur Leboncoin ↗", "button button-primary");
     if (buy) detailActions.append(buy);
     const vinted = makeAnchor(pc.lien_vinted, "Voir sur Vinted ↗", "button button-outline");
@@ -380,7 +413,10 @@ async function loadRecords() {
 }
 
 function showLoadError(error) {
-  const message = makeElement("p", "data-error", `Impossible de charger les annonces. ${error.message}`);
+  const detail = error instanceof TypeError
+    ? "Impossible de joindre Google Sheets. Vérifiez que le CSV est publié et accessible."
+    : error.message;
+  const message = makeElement("p", "data-error", `Impossible de charger les annonces. ${detail}`);
   elements.available.before(message);
   elements.status.textContent = "Le catalogue n'a pas pu être chargé.";
   elements.availableCount.textContent = "Indisponible";
@@ -399,7 +435,7 @@ elements.dialog.addEventListener("close", () => {
 });
 
 try {
-  pcs = (await loadRecords()).filter((pc) => ["En ligne", "Vendu"].includes(pc.statut));
+  pcs = await loadRecords();
   render();
 } catch (error) {
   showLoadError(error instanceof Error ? error : new Error("Une erreur inattendue est survenue."));
