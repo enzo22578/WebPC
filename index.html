@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0c0e12">
+    <meta name="description" content="PC gamers d'occasion montés à la main, testés et prêts à jouer.">
+    <title>Atelier Pixel — PC gamers d'occasion</title>
+    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Aller au contenu</a>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="Accueil">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span data-site-name>Atelier Pixel</span>
+      </a>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <a href="#disponibles">PC disponibles</a>
+        <a href="#vendus">PC vendus</a>
+        <a class="nav-profile" data-profile-link hidden target="_blank" rel="noopener noreferrer">Profil Leboncoin <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero section-wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse-dot"></span> Sélection artisanale · <span data-city>Votre région</span></p>
+          <h1 id="hero-title">Le bon setup.<br><span>Au bon prix.</span></h1>
+          <p class="hero-lede">Des PC gamers d'occasion montés avec soin, testés et prêts à jouer. Remise en main propre ou livraison sécurisée via Leboncoin.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#disponibles">Voir les PC disponibles <span aria-hidden="true">↘</span></a>
+            <a class="button button-quiet" href="#vendus">Voir mes anciens montages <span aria-hidden="true">↗</span></a>
+          </div>
+          <div class="trust-row">
+            <span><span class="trust-icon">✓</span> Chaque PC est testé</span>
+            <span><span class="trust-icon">⌁</span> Achat protégé Leboncoin</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-glow"></div>
+          <div class="art-card art-card-back"><span>RTX</span><strong>READY</strong></div>
+          <div class="art-card art-card-front">
+            <div class="tower-top"><i></i><i></i><i></i></div>
+            <div class="tower-glass"><div class="fan fan-one"></div><div class="fan fan-two"></div><div class="gpu-line"></div></div>
+            <div class="tower-base"></div>
+          </div>
+          <span class="art-label label-one">PERFORMANCE <b>↑</b></span>
+          <span class="art-label label-two">BUILT WITH CARE</span>
+          <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
+        </div>
+        <div class="hero-stats">
+          <div><strong>100<span>%</span></strong><small>testés avant vente</small></div>
+          <div><strong>0<span>€</span></strong><small>frais cachés</small></div>
+          <div><strong>1:1</strong><small>conseil personnalisé</small></div>
+        </div>
+      </section>
+
+      <section class="catalog-section section-wrap" id="disponibles" aria-labelledby="available-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">Prêts à jouer</p><h2 id="available-title">PC disponibles<span class="heading-dot">.</span></h2></div>
+          <span class="result-count" id="available-count" aria-live="polite"></span>
+        </div>
+        <div class="catalog-toolbar">
+          <label class="search-field"><span class="sr-only">Rechercher un PC</span><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="Rechercher un PC, un GPU..." autocomplete="off"></label>
+          <label class="sort-field"><span>Trier par</span><select id="sort-select" aria-label="Trier les PC disponibles"><option value="recent">Plus récents</option><option value="price-asc">Prix croissant</option><option value="price-desc">Prix décroissant</option></select></label>
+        </div>
+        <div id="demo-notice" class="demo-notice" hidden>Mode aperçu : ces PC sont des exemples fictifs. Configurez la feuille Google dans <code>config.js</code> pour afficher vos annonces.</div>
+        <div id="available-grid" class="pc-grid" aria-live="polite"></div>
+        <p id="available-empty" class="empty-state" hidden>Aucun PC ne correspond à cette recherche. Essayez un autre terme.</p>
+      </section>
+
+      <section class="sold-section" id="vendus" aria-labelledby="sold-title">
+        <div class="section-wrap">
+          <div class="section-heading">
+            <div><p class="eyebrow">Déjà adoptés</p><h2 id="sold-title">PC déjà vendus<span class="heading-dot">.</span></h2><p class="section-description">Quelques montages qui ont trouvé leur nouveau setup.</p></div>
+            <span class="result-count" id="sold-count"></span>
+          </div>
+          <div id="sold-grid" class="pc-grid sold-grid"></div>
+          <p id="sold-empty" class="empty-state" hidden>Les anciens montages apparaîtront ici.</p>
+        </div>
+      </section>
+
+      <section class="contact-strip section-wrap" aria-label="Informations de contact">
+        <div><span class="strip-icon">✳</span><div><h2>Un PC vous intéresse ?</h2><p>La transaction se passe directement et en sécurité sur Leboncoin.</p></div></div>
+        <a class="button button-primary" data-profile-link hidden target="_blank" rel="noopener noreferrer">Voir mon profil <span aria-hidden="true">↗</span></a>
+      </section>
+    </main>
+
+    <footer class="site-footer section-wrap">
+      <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true">A</span><span data-site-name>Atelier Pixel</span></a>
+      <p>Vente et livraison sécurisées via Leboncoin. Remise en main propre possible autour de <span data-city>votre région</span>.</p>
+      <div class="footer-links">
+        <a data-profile-link hidden target="_blank" rel="noopener noreferrer">Leboncoin ↗</a>
+        <a data-vinted-link hidden target="_blank" rel="noopener noreferrer">Vinted ↗</a>
+      </div>
+      <small>© <span id="current-year"></span> <span data-site-name>Atelier Pixel</span> · Catalogue indépendant</small>
+    </footer>
+
+    <dialog id="pc-dialog" class="pc-dialog" aria-labelledby="dialog-title">
+      <div class="dialog-shell">
+        <button class="dialog-close" type="button" aria-label="Fermer la fiche">×</button>
+        <div id="dialog-content"></div>
+      </div>
+    </dialog>
+    <div id="status-message" class="sr-only" role="status" aria-live="polite"></div>
+  </body>
+</html>
