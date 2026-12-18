@@ -209,6 +209,33 @@ h1, h2, h3 { font-family: var(--display); }
 .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 21px; }
 .detail-actions .button { font-size: 11px; }
 
+.chat-widget { position: fixed; z-index: 8; right: 22px; bottom: 20px; display: grid; justify-items: end; gap: 11px; }
+.chat-toggle { display: inline-flex; align-items: center; gap: 9px; min-height: 48px; padding: 0 17px; color: #0a1414; border: 0; border-radius: 999px; background: var(--cyan); box-shadow: 0 8px 28px rgba(0,0,0,.38); cursor: pointer; font-size: 12px; font-weight: 700; transition: transform .2s, background .2s; }
+.chat-toggle:hover { transform: translateY(-2px); background: #89f0e5; }
+.chat-toggle-icon { font-size: 16px; }
+.chat-panel { width: min(360px, calc(100vw - 32px)); overflow: hidden; border: 1px solid #343d46; border-radius: 12px; background: #11151a; box-shadow: 0 18px 65px rgba(0,0,0,.55); animation: chat-rise .18s ease-out; }
+.chat-header { display: flex; align-items: center; gap: 10px; padding: 15px; border-bottom: 1px solid #282f37; background: linear-gradient(110deg, #182127, #171821); }
+.chat-avatar { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; color: #071413; border-radius: 50%; background: var(--cyan); font-family: var(--display); font-size: 15px; font-weight: 700; }
+.chat-header h2 { margin: 0 0 3px; font-size: 13px; }
+.chat-header p { margin: 0; color: #8d99a3; font-size: 10px; }
+.chat-close { display: grid; width: 30px; height: 30px; margin-left: auto; place-items: center; color: #bdc5cc; border: 1px solid #373e47; border-radius: 50%; background: transparent; cursor: pointer; font-size: 20px; line-height: 1; }
+.chat-content { padding: 15px; }
+.chat-greeting { max-width: 290px; margin: 0 0 14px; padding: 10px 12px; color: #c4cbd1; border: 1px solid #2b333b; border-radius: 4px 11px 11px 11px; background: #1a1f26; font-size: 11px; line-height: 1.6; }
+.chat-notice { margin: 0 0 12px; padding: 9px 10px; color: #efcf97; border: 1px solid rgba(239,207,151,.22); border-radius: 6px; background: rgba(239,207,151,.06); font-size: 10px; line-height: 1.5; }
+.contact-form { display: grid; gap: 10px; }
+.contact-form > label:not(.contact-honeypot) { display: grid; gap: 5px; color: #b7c0c8; font-size: 10px; }
+.contact-form input:not([type="hidden"]), .contact-form textarea { width: 100%; padding: 9px 10px; color: #edf1f3; border: 1px solid #303741; border-radius: 6px; outline: 0; background: #0d1014; font-size: 12px; }
+.contact-form input:focus, .contact-form textarea:focus { border-color: var(--cyan-strong); }
+.contact-form textarea { min-height: 83px; resize: vertical; }
+.contact-honeypot { position: absolute !important; left: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
+.contact-consent { margin: -2px 0 0; color: #7d8994; font-size: 9px; line-height: 1.45; }
+.contact-submit { width: 100%; min-height: 40px; font-size: 11px; }
+.contact-submit:disabled { cursor: wait; opacity: .7; transform: none; }
+.contact-status { min-height: 15px; margin: 0; color: #90e8d8; font-size: 10px; line-height: 1.5; }
+.contact-status.is-error { color: #ffaaa0; }
+.contact-response-frame { position: absolute; width: 1px; height: 1px; border: 0; clip-path: inset(50%); }
+@keyframes chat-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
 @keyframes grow-bar { from { transform: scaleX(.1); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -276,6 +303,8 @@ h1, h2, h3 { font-family: var(--display); }
   .detail-main-image { height: min(56vw, 275px); }
   .detail-info { max-height: none; padding-right: 2px; overflow: visible; }
   .detail-title { padding-right: 10px; font-size: 24px; }
+  .chat-widget { right: 12px; bottom: 12px; }
+  .chat-panel { width: min(360px, calc(100vw - 24px)); }
 }
 @media (max-width: 380px) {
   .site-header .brand > span:not(.brand-mark) { display: none; }

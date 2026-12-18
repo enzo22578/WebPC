@@ -206,6 +206,87 @@ function fillConfig() {
   document.querySelector("#current-year").textContent = String(new Date().getFullYear());
 }
 
+function setupContactForm() {
+  const form = document.querySelector("#contact-form");
+  const configuredEndpoint = safeHttpUrl(config.CONTACT_SCRIPT_URL);
+  const endpointUrl = configuredEndpoint ? new URL(configuredEndpoint) : null;
+  const endpoint = endpointUrl &&
+    endpointUrl.protocol === "https:" &&
+    endpointUrl.hostname === "script.google.com" &&
+    /^\/macros\/s\/[^/]+\/exec$/.test(endpointUrl.pathname)
+    ? endpointUrl.href
+    : "";
+  const panel = document.querySelector("#chat-panel");
+  const toggle = document.querySelector("#chat-toggle");
+  const close = document.querySelector("#chat-close");
+  const submitButton = form.querySelector(".contact-submit");
+  const status = document.querySelector("#contact-status");
+  const notice = document.querySelector("#chat-config-notice");
+  const frame = document.querySelector("#contact-response-frame");
+  let activeRequestId = "";
+  let timeoutId = 0;
+  let openedAt = 0;
+
+  if (endpoint) {
+    form.action = endpoint;
+  } else {
+    notice.hidden = false;
+    submitButton.disabled = true;
+  }
+
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) {
+      openedAt = Date.now();
+      form.elements.name.focus();
+    } else {
+      toggle.focus();
+    }
+  };
+  toggle.addEventListener("click", () => setOpen(panel.hidden));
+  close.addEventListener("click", () => setOpen(false));
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!endpoint || submitButton.disabled) return;
+    status.classList.remove("is-error");
+    status.textContent = "Envoi en cours…";
+    submitButton.disabled = true;
+    activeRequestId = crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    form.elements.request_id.value = activeRequestId;
+    form.elements.started_at.value = String(openedAt || Date.now());
+    form.submit();
+
+    window.clearTimeout(timeoutId);
+    timeoutId = window.setTimeout(() => {
+      if (!activeRequestId) return;
+      activeRequestId = "";
+      submitButton.disabled = false;
+      status.classList.add("is-error");
+      status.textContent = "Aucune confirmation reçue. Réessaie dans un instant.";
+    }, 20000);
+  });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow || event.data?.type !== "webpc-contact-result") return;
+    if (!activeRequestId || event.data.requestId !== activeRequestId) return;
+    window.clearTimeout(timeoutId);
+    activeRequestId = "";
+    submitButton.disabled = !endpoint;
+    status.classList.toggle("is-error", !event.data.success);
+    status.textContent = event.data.success
+      ? "Message envoyé. Merci, je te répondrai par e-mail."
+      : "L’envoi n’a pas abouti. Vérifie le formulaire et réessaie.";
+    if (event.data.success) {
+      form.reset();
+      openedAt = Date.now();
+    }
+  });
+}
+
 function makeCard(pc, sold = false) {
   const card = makeElement("article", `pc-card${sold ? " is-sold" : ""}`);
   const cover = makeElement("div", "card-cover");
@@ -438,6 +519,7 @@ function showLoadError(error) {
 }
 
 fillConfig();
+setupContactForm();
 elements.search.addEventListener("input", render);
 elements.sort.addEventListener("change", render);
 document.querySelector(".dialog-close").addEventListener("click", () => elements.dialog.close());

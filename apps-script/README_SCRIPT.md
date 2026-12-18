@@ -26,6 +26,18 @@ Le script peut générer un court commentaire en français lorsqu'un PC est ajou
 
 Les FPS restent indépendants de Gemini. Si `fps_estimes` est vide, le site peut afficher une fourchette locale indicative pour les GPU/CPU connus; une estimation saisie manuellement dans la feuille est prioritaire. Ce calcul n'est pas une mesure de benchmark.
 
+## Bulle de contact par e-mail
+
+Le formulaire statique appelle `doPost(e)` dans ce script. Le destinataire est lu exclusivement dans la propriété de script `CONTACT_EMAIL`; aucune adresse personnelle n'est enregistrée dans le dépôt. Les notifications sont envoyées en texte brut par le compte Google qui déploie l'application et le champ Reply-To reprend l'adresse validée du visiteur.
+
+1. Dans **Paramètres du projet > Propriétés du script**, ajoutez `CONTACT_EMAIL` avec votre adresse de réception.
+2. Enregistrez le script et autorisez `GmailApp.sendEmail` à la première exécution en publiant une nouvelle version.
+3. Choisissez **Déployer > Nouveau déploiement > Application Web**, définissez **Exécuter en tant que : Moi** et **Qui a accès : Tout le monde**, puis déployez.
+4. Copiez l'URL `/exec` fournie et renseignez-la dans `CONTACT_SCRIPT_URL` du fichier `config.js` du site. N'ajoutez aucun secret à ce fichier.
+5. Soumettez un message de test depuis le site et vérifiez sa réception avant de le partager.
+
+L'accès public est nécessaire au formulaire statique. Le script contrôle le format/longueur des champs, ignore le champ-piège de robots, exige un délai minimal de saisie et plafonne les envois à 15 par jour pour ce déploiement. Apps Script et Gmail appliquent également leurs propres quotas. Si le formulaire reste indisponible après le déploiement, vérifiez l'accès public de l'application et que l'URL configurée se termine par `/exec`.
+
 ## Export GitHub facultatif
 
 `pushToGitHubJson()` est une fonction optionnelle distincte. Elle exporte l'onglet en `data/annonces.json` (ou dans le chemin configuré) via l'API Contents de GitHub. Pour l'utiliser, créez un Fine-Grained Personal Access Token limité au dépôt cible et au droit **Contents: read and write**, puis stockez-le dans **Paramètres du projet > Propriétés du script**. Ajoutez les propriétés `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`; définissez éventuellement `GITHUB_PATH` et `GITHUB_BRANCH`. Ne placez jamais le token dans le code ou dans le Sheet. Une exécution Apps Script peut créer un commit sur la branche indiquée.

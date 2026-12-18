@@ -19,8 +19,20 @@ Modifiez `config.js` :
 - `SHEET_CSV_URL` : URL CSV publiée de l'onglet `Annonces`. Laissez vide pour utiliser les exemples locaux.
 - `SHOW_SOLD_PRICES` : `false` masque les prix des PC vendus.
 - `DATA_JSON_URL` : facultatif, URL d'un JSON de catalogue publié. Si renseigné, il est utilisé avant les données de démonstration lorsque le CSV est vide.
+- `CONTACT_SCRIPT_URL` : URL de déploiement Web App Apps Script pour activer le formulaire de contact (laissez vide jusqu'au déploiement).
 
 Le site n'inclut ni e-mail personnel ni secret. Les champs saisis dans la feuille sont considérés comme non fiables : seuls les liens HTTP(S) sont acceptés.
+
+## Activer la bulle de contact
+
+Le bouton « Une question ? » ouvre un formulaire qui envoie le message par Gmail via Apps Script. Aucun e-mail de destinataire ni secret n'est inclus dans le site.
+
+1. Dans Apps Script, ouvrez **Paramètres du projet > Propriétés du script** et ajoutez `CONTACT_EMAIL` avec l'adresse qui doit recevoir les messages. Ne mettez pas cette adresse dans `config.js`.
+2. Dans **Déployer > Nouveau déploiement**, choisissez **Application Web**, exécuter en tant que vous-même et autorisez l'accès à toute personne. Autorisez Gmail lorsque demandé.
+3. Copiez l'URL de l'application Web se terminant par `/exec` dans `CONTACT_SCRIPT_URL` de `config.js`, puis redéployez le site statique.
+4. Testez le formulaire avec une adresse que vous pouvez consulter et répondez au message reçu pour vérifier le champ de réponse.
+
+Le point d'entrée est public pour permettre au site statique de l'appeler. Il valide les champs, inclut un champ anti-robot discret et limite l'envoi à 15 messages par jour. Les messages sont envoyés en texte brut et la réponse Gmail est adressée à l'expéditeur. Consultez `apps-script/README_SCRIPT.md` pour les détails de déploiement.
 
 ## Google Sheets et publication CSV
 

@@ -105,6 +105,34 @@
         <div id="dialog-content"></div>
       </div>
     </dialog>
+    <div class="chat-widget">
+      <section id="chat-panel" class="chat-panel" aria-labelledby="chat-title" hidden>
+        <div class="chat-header">
+          <span class="chat-avatar" aria-hidden="true">A</span>
+          <div><h2 id="chat-title">Parlons de ton setup</h2><p>Message envoyé par e-mail</p></div>
+          <button id="chat-close" class="chat-close" type="button" aria-label="Fermer le formulaire">×</button>
+        </div>
+        <div class="chat-content">
+          <p class="chat-greeting">Une question sur une configuration ? Laisse-moi un message, je te répondrai dès que possible.</p>
+          <p id="chat-config-notice" class="chat-notice" hidden>Le formulaire sera disponible après sa configuration.</p>
+          <form id="contact-form" class="contact-form" target="contact-response-frame" method="post">
+            <label>Ton prénom<input name="name" type="text" maxlength="80" autocomplete="name" required></label>
+            <label>Ton e-mail<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+            <label>Ton message<textarea name="message" rows="4" minlength="10" maxlength="3000" required></textarea></label>
+            <label class="contact-honeypot" aria-hidden="true" tabindex="-1">Ne pas remplir<input name="website" type="text" tabindex="-1" autocomplete="off"></label>
+            <input name="request_id" type="hidden">
+            <input name="started_at" type="hidden">
+            <p class="contact-consent">Tes coordonnées servent uniquement à répondre à ton message.</p>
+            <button class="button button-primary contact-submit" type="submit">Envoyer le message <span aria-hidden="true">↗</span></button>
+            <p id="contact-status" class="contact-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+      <button id="chat-toggle" class="chat-toggle" type="button" aria-expanded="false" aria-controls="chat-panel">
+        <span class="chat-toggle-icon" aria-hidden="true">✉</span><span>Une question ?</span>
+      </button>
+      <iframe id="contact-response-frame" name="contact-response-frame" title="Réponse du formulaire de contact" class="contact-response-frame"></iframe>
+    </div>
     <div id="status-message" class="sr-only" role="status" aria-live="polite"></div>
   </body>
 </html>

@@ -183,6 +183,83 @@ function installHourlyTrigger() {
   Logger.log("Déclencheur horaire installé pour syncLeboncoinEmails.");
 }
 
+// ==================== FORMULAIRE DE CONTACT PUBLIC ====================
+
+function doPost(e) {
+  const params = e && e.parameter ? e.parameter : {};
+  const requestId = /^[a-zA-Z0-9-]{1,80}$/.test(String(params.request_id || ""))
+    ? String(params.request_id)
+    : "";
+  const respond = success => contactResponse_(success, requestId);
+
+  try {
+    if (String(params.website || "").trim()) return respond(true);
+
+    const name = String(params.name || "").trim().replace(/\s+/g, " ");
+    const sender = String(params.email || "").trim();
+    const message = String(params.message || "").trim();
+    const startedAt = Number(params.started_at);
+    if (!requestId || !name || name.length > 80 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(sender) || sender.length > 254 ||
+        message.length < 10 || message.length > 3000 ||
+        !Number.isFinite(startedAt) || Date.now() - startedAt < 2500) {
+      return respond(false);
+    }
+
+    const properties = PropertiesService.getScriptProperties();
+    const recipient = String(properties.getProperty("CONTACT_EMAIL") || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient)) {
+      throw new Error("CONTACT_EMAIL absent ou invalide dans les propriétés du script.");
+    }
+
+    if (!reserveContactQuota_(properties)) return respond(false);
+
+    const safeName = name.replace(/[\r\n]+/g, " ").slice(0, 80);
+    GmailApp.sendEmail(
+      recipient,
+      "Nouveau message depuis le catalogue WebPC",
+      "De : " + safeName + "\nE-mail : " + sender + "\n\nMessage :\n" + message,
+      { replyTo: sender, name: "WebPC" }
+    );
+    return respond(true);
+  } catch (error) {
+    console.error("Échec du formulaire de contact : " + error.message);
+    return respond(false);
+  }
+}
+
+function reserveContactQuota_(properties) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return false;
+  try {
+    const today = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, "yyyy-MM-dd");
+    const storedDay = properties.getProperty("CONTACT_QUOTA_DAY");
+    const count = storedDay === today
+      ? Number(properties.getProperty("CONTACT_QUOTA_COUNT") || 0)
+      : 0;
+    if (count >= 15) return false;
+    properties.setProperties({
+      CONTACT_QUOTA_DAY: today,
+      CONTACT_QUOTA_COUNT: String(count + 1)
+    });
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function contactResponse_(success, requestId) {
+  const payload = JSON.stringify({
+    type: "webpc-contact-result",
+    success: Boolean(success),
+    requestId: requestId
+  }).replace(/</g, "\\u003c");
+  return HtmlService.createHtmlOutput(
+    '<!doctype html><meta charset="utf-8"><script>window.parent.postMessage(' +
+      payload + ', "*");</script>'
+  ).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
 // ==================== PARSING DES EMAILS LEBONCOIN ====================
 
 function parseLeboncoinMessage_(msg) {
