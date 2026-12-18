@@ -1,253 +1,643 @@
-const ANNOUNCEMENTS_SHEET = "Annonces";
-const LOGS_SHEET = "Logs";
+// ==================== CONFIGURATION ====================
+
+const CONFIG = {
+  ANNOUNCEMENTS_SHEET: "Annonces",
+  LOGS_SHEET: "Logs",
+  TIMEZONE: "Europe/Paris",
+  LOOKBACK_DAYS: 60,           // Période Gmail scannée (augmente si besoin)
+  FILTER_PC_ONLY: true,        // true = ignore chaussures, volants, composants seuls, etc.
+  KEEP_MANUAL_IMAGE: false,    // true = ne remplace jamais une image_url déjà remplie
+  CREATE_ON_REFUSED: false     // false = ne crée pas de ligne si une annonce refusée n'existe pas encore
+};
+
 const ANNOUNCEMENT_HEADERS = [
-  "id", "titre", "prix", "lien", "lien_vinted", "statut",
-  "specs", "image_url", "galerie_urls", "fps_estimes", "description", "maj_le"
+  "id",
+  "titre",
+  "prix",
+  "lien",
+  "lien_vinted",
+  "statut",
+  "specs",
+  "image_url",
+  "galerie_urls",
+  "fps_estimes",
+  "description",
+  "maj_le"
 ];
-const LOG_HEADERS = ["message_id"];
-const GITHUB_API = "https://api.github.com";
 
-function setupSheets() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  ensureSheet_(spreadsheet, ANNOUNCEMENTS_SHEET, ANNOUNCEMENT_HEADERS);
-  ensureSheet_(spreadsheet, LOGS_SHEET, LOG_HEADERS);
-}
+const LOG_HEADERS = [
+  "message_id",
+  "date_mail",
+  "type",
+  "action",
+  "titre",
+  "prix"
+];
 
-function ensureSheet_(spreadsheet, name, headers) {
-  let sheet = spreadsheet.getSheetByName(name);
-  if (!sheet) sheet = spreadsheet.insertSheet(name);
-  if (sheet.getLastRow() === 0 || !sheet.getRange(1, 1).getValue()) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.setFrozenRows(1);
-  }
-}
+// ==================== FONCTIONS PRINCIPALES ====================
 
+/**
+ * Synchronisation principale (placée en 1er pour être exécutée par défaut).
+ */
 function syncLeboncoinEmails() {
-  setupSheets();
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  const announcementSheet = spreadsheet.getSheetByName(ANNOUNCEMENTS_SHEET);
-  const logSheet = spreadsheet.getSheetByName(LOGS_SHEET);
-  const processedIds = readProcessedIds_(logSheet);
-  const query = "from:no.reply@leboncoin.fr newer_than:14d";
-  const threads = [];
-  const pageSize = 100;
-  for (let start = 0; ; start += pageSize) {
-    const page = GmailApp.search(query, start, pageSize);
-    threads.push.apply(threads, page);
-    if (page.length < pageSize) break;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) {
+    Logger.log("Une autre synchronisation est déjà en cours.");
+    return;
   }
-  const messages = threads.reduce(function (all, thread) {
-    return all.concat(thread.getMessages());
-  }, [])
-    .filter(function (message) {
-      return !processedIds.has(message.getId());
-    })
-    .sort(function (first, second) {
-      return first.getDate().getTime() - second.getDate().getTime();
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const { annSheet, logSheet, headerMap } = ensureSheets_(ss);
+
+    // 1. Charge les IDs de messages déjà traités
+    const processedIds = loadProcessedMessageIds_(logSheet);
+
+    // 2. Charge les annonces existantes en mémoire
+    const tableState = loadAnnouncements_(annSheet, headerMap);
+
+    // 3. Recherche Gmail (on filtre déjà le bruit évident)
+    const query = [
+      "from:no.reply@leboncoin.fr",
+      "newer_than:" + CONFIG.LOOKBACK_DAYS + "d",
+      '-subject:"Nouvelle annonce de"',
+      '-subject:"données personnelles"',
+      '-subject:"Nouvel appareil"',
+      '-subject:"QR code"',
+      '-subject:"Votre colis"',
+      '-subject:"Confirmation de réception"',
+      '-subject:"Votre commande"'
+    ].join(" ");
+
+    const threads = GmailApp.search(query, 0, 100);
+    const messages = [];
+
+    threads.forEach(thread => {
+      thread.getMessages().forEach(msg => {
+        const msgId = msg.getId();
+        if (!processedIds.has(msgId)) {
+          messages.push(msg);
+        }
+      });
     });
 
-  messages.forEach(function (message) {
-    try {
-      const event = parseLeboncoinMessage_(message);
-      if (event) applyEvent_(announcementSheet, event, message.getDate());
-      logSheet.appendRow([message.getId()]);
-      processedIds.add(message.getId());
-    } catch (error) {
-      console.error("Échec du traitement du message " + message.getId() + " : " + error);
-    }
-  });
-}
+    // Tri chronologique STRICT (du plus ancien au plus récent)
+    // Indispensable pour que "Vendu" arrive avant "Supprimée" (envoyé ~20s après)
+    messages.sort((a, b) => a.getDate().getTime() - b.getDate().getTime());
 
-function readProcessedIds_(sheet) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return new Set();
-  return new Set(sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues()
-    .map(function (row) { return row[0]; })
-    .filter(String));
-}
+    Logger.log("Threads trouvés : " + threads.length + " | Nouveaux messages à analyser : " + messages.length);
 
-function normalizeText_(value) {
-  return String(value || "")
-    .replace(/\u00a0/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+    let created = 0;
+    let updated = 0;
+    let ignored = 0;
+    const newLogs = [];
 
-function normalizeTitle_(value) {
-  return normalizeText_(value).toLocaleLowerCase();
-}
+    for (const msg of messages) {
+      const msgId = msg.getId();
+      const date = msg.getDate();
+      const dateLabel = formatDate_(date);
+      const parsed = parseLeboncoinMessage_(msg);
 
-function parseLeboncoinMessage_(message) {
-  const subject = normalizeText_(message.getSubject());
-  const body = normalizeText_(message.getPlainBody());
-  let match = subject.match(/^La modification de votre annonce\s+["“](.+?)["”]\s+est en ligne[.!]?$/i);
-  if (match) return listingEvent_(match[1], body);
-
-  match = subject.match(/^Votre annonce\s+["“](.+?)["”]\s+est en ligne[.!]?$/i);
-  if (match) return listingEvent_(match[1], body);
-
-  match = subject.match(/^(.+?)\s+s['’]est vendu,\s*confirmez sa disponibilité\s*!?$/i);
-  if (match) {
-    return { type: "sold", title: normalizeText_(match[1]) };
-  }
-
-  if (/suppression de vos annonces/i.test(subject)) {
-    const deleted = [];
-    const deletionPattern = /Votre annonce\s+(.+?)\s+a bien été supprimée du site leboncoin\.fr/gi;
-    let deletion;
-    while ((deletion = deletionPattern.exec(body)) !== null) {
-      deleted.push(normalizeText_(deletion[1]));
-    }
-    if (deleted.length) return { type: "deleted", titles: deleted };
-  }
-  return null;
-}
-
-function listingEvent_(title, body) {
-  const urlMatch = body.match(/https:\/\/www\.leboncoin\.fr\/ad\/[^\s"'<>]+/i);
-  const url = urlMatch ? urlMatch[0].replace(/[),.;]+$/, "") : "";
-  const idMatch = url.match(/\/(\d+)\/?(?:[?#].*)?$/);
-  const priceMatch = body.match(/(\d[\d\s.,]*)\s*€/);
-  return {
-    type: "listing",
-    title: normalizeText_(title),
-    id: idMatch ? idMatch[1] : "",
-    url: url,
-    price: priceMatch ? parseEuroPrice_(priceMatch[1]) : ""
-  };
-}
-
-function parseEuroPrice_(rawPrice) {
-  let value = String(rawPrice).replace(/\s/g, "");
-  if (value.indexOf(",") >= 0) {
-    value = value.replace(/\./g, "").replace(",", ".");
-  } else if (/^\d{1,3}(?:\.\d{3})+$/.test(value)) {
-    value = value.replace(/\./g, "");
-  }
-  const price = Number(value);
-  return Number.isFinite(price) ? price : "";
-}
-
-function getHeaderMap_(sheet) {
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
-  return headers.reduce(function (map, header, index) {
-    map[header] = index + 1;
-    return map;
-  }, {});
-}
-
-function findAnnouncementRow_(sheet, headerMap, id, title) {
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return 0;
-  const idColumn = headerMap.id;
-  const titleColumn = headerMap.titre;
-  const values = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
-  if (id) {
-    for (let index = 0; index < values.length; index += 1) {
-      if (String(values[index][idColumn - 1]).trim() === String(id)) return index + 2;
-    }
-  }
-  const normalizedTitle = normalizeTitle_(title);
-  if (!normalizedTitle) return 0;
-  for (let index = 0; index < values.length; index += 1) {
-    if (normalizeTitle_(values[index][titleColumn - 1]) === normalizedTitle) return index + 2;
-  }
-  return 0;
-}
-
-function applyEvent_(sheet, event, messageDate) {
-  const headerMap = getHeaderMap_(sheet);
-  const targets = event.type === "deleted" ? event.titles : [event.title];
-  targets.forEach(function (title) {
-    const row = findAnnouncementRow_(sheet, headerMap, event.id || "", title);
-    if (event.type === "listing") {
-      const targetRow = row || sheet.getLastRow() + 1;
-      if (!row) {
-        sheet.getRange(targetRow, 1, 1, ANNOUNCEMENT_HEADERS.length)
-          .setValues([ANNOUNCEMENT_HEADERS.map(function () { return ""; })]);
+      if (!parsed) {
+        ignored++;
+        newLogs.push([msgId, dateLabel, "ignored", "format_non_gere", msg.getSubject(), ""]);
+        continue;
       }
-      setIfPresent_(sheet, targetRow, headerMap, "id", event.id);
-      setIfPresent_(sheet, targetRow, headerMap, "titre", event.title);
-      setIfPresent_(sheet, targetRow, headerMap, "prix", event.price);
-      setIfPresent_(sheet, targetRow, headerMap, "lien", event.url);
-      setIfPresent_(sheet, targetRow, headerMap, "statut", "En ligne");
-      setIfPresent_(sheet, targetRow, headerMap, "maj_le", messageDate);
-      return;
-    }
-    if (!row) return;
-    const currentStatus = String(sheet.getRange(row, headerMap.statut).getDisplayValue()).trim();
-    if (event.type === "deleted" && currentStatus === "Vendu") return;
-    setIfPresent_(sheet, row, headerMap, "statut", event.type === "sold" ? "Vendu" : "Supprimé");
-    setIfPresent_(sheet, row, headerMap, "maj_le", messageDate);
-  });
-}
 
-function setIfPresent_(sheet, row, headerMap, field, value) {
-  if (headerMap[field] && value !== "") sheet.getRange(row, headerMap[field]).setValue(value);
+      const result = applyEventToTable_(tableState, parsed, dateLabel);
+      if (result.action === "created") created++;
+      else if (result.action === "updated") updated++;
+      else ignored++;
+
+      newLogs.push([
+        msgId,
+        dateLabel,
+        parsed.type,
+        result.action + (result.note ? ":" + result.note : ""),
+        parsed.titre || "",
+        parsed.prix !== "" ? parsed.prix : ""
+      ]);
+    }
+
+    // 4. Sauvegarde groupée dans Google Sheets (rapide et propre)
+    saveAnnouncements_(annSheet, headerMap, tableState);
+    if (newLogs.length > 0) {
+      appendLogRows_(logSheet, newLogs);
+    }
+
+    SpreadsheetApp.flush();
+    Logger.log(
+      "Terminé -> Créées : " + created +
+      " | Mises à jour : " + updated +
+      " | Ignorées : " + ignored
+    );
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
- * Optional export. Set GITHUB_TOKEN, GITHUB_OWNER, GITHUB_REPO and GITHUB_PATH
- * in Apps Script > Project Settings > Script Properties before running.
+ * À lancer UNE SEULE FOIS après avoir collé ce nouveau script :
+ * Vide l'onglet Logs et relance une synchronisation propre.
+ * Les colonnes manuelles (lien_vinted, specs, galerie_urls, fps_estimes, description) sont CONSERVÉES.
  */
-function pushToGitHubJson() {
-  const properties = PropertiesService.getScriptProperties();
-  const token = properties.getProperty("GITHUB_TOKEN");
-  const owner = properties.getProperty("GITHUB_OWNER");
-  const repo = properties.getProperty("GITHUB_REPO");
-  const path = properties.getProperty("GITHUB_PATH") || "data/annonces.json";
-  if (!token || !owner || !repo) {
-    throw new Error("Renseignez GITHUB_TOKEN, GITHUB_OWNER et GITHUB_REPO dans les propriétés du script.");
+function resyncAllFromScratch() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const { logSheet } = ensureSheets_(ss);
+
+  const lastRow = logSheet.getLastRow();
+  if (lastRow > 1) {
+    logSheet.getRange(2, 1, lastRow - 1, Math.max(logSheet.getLastColumn(), 1)).clearContent();
   }
 
-  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ANNOUNCEMENTS_SHEET);
-  if (!sheet) throw new Error("L'onglet Annonces est introuvable. Exécutez setupSheets() d'abord.");
-  const rows = sheet.getDataRange().getDisplayValues();
-  const headers = rows.shift();
-  const announcements = rows.filter(function (row) {
-    return row.some(function (cell) { return cell !== ""; });
-  }).map(function (row) {
-    return headers.reduce(function (record, header, index) {
-      record[header] = row[index] || "";
-      return record;
-    }, {});
+  Logger.log("Onglet Logs vidé. Relance de syncLeboncoinEmails()...");
+  syncLeboncoinEmails();
+}
+
+/**
+ * Initialise les onglets et les en-têtes sans effacer les données.
+ */
+function setupSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureSheets_(ss);
+  Logger.log("Onglets vérifiés : " + CONFIG.ANNOUNCEMENTS_SHEET + " et " + CONFIG.LOGS_SHEET);
+}
+
+/**
+ * Installe un déclencheur automatique toutes les heures (sans créer de doublon).
+ */
+function installHourlyTrigger() {
+  ScriptApp.getProjectTriggers().forEach(trigger => {
+    if (trigger.getHandlerFunction() === "syncLeboncoinEmails") {
+      ScriptApp.deleteTrigger(trigger);
+    }
   });
-  const content = JSON.stringify(announcements, null, 2) + "\n";
-  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-  const apiUrl = GITHUB_API + "/repos/" + encodeURIComponent(owner) + "/" +
-    encodeURIComponent(repo) + "/contents/" + encodedPath;
-  const authHeaders = {
-    Authorization: "Bearer " + token,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28"
-  };
-  const existing = UrlFetchApp.fetch(apiUrl, {
-    method: "get",
-    headers: authHeaders,
-    muteHttpExceptions: true
-  });
-  let sha = "";
-  if (existing.getResponseCode() === 200) {
-    sha = JSON.parse(existing.getContentText()).sha;
-  } else if (existing.getResponseCode() !== 404) {
-    throw new Error("Lecture GitHub impossible (HTTP " + existing.getResponseCode() + ").");
+  ScriptApp.newTrigger("syncLeboncoinEmails")
+    .timeBased()
+    .everyHours(1)
+    .create();
+  Logger.log("Déclencheur horaire installé pour syncLeboncoinEmails.");
+}
+
+// ==================== PARSING DES EMAILS LEBONCOIN ====================
+
+function parseLeboncoinMessage_(msg) {
+  const subject = normalizeSpaces_(msg.getSubject() || "");
+  const html = msg.getBody() || "";
+  const plain = msg.getPlainBody() || "";
+
+  // Filtres explicites sur les emails parasites
+  if (
+    /^nouvelle annonce de\b/i.test(subject) ||
+    /t[ée]l[ée]chargement de vos donn[ée]es/i.test(subject) ||
+    /nouvel appareil d[ée]tect[ée]/i.test(subject) ||
+    /qr code de d[ée]p[ôo]t/i.test(subject) ||
+    /votre colis|confirmation de r[ée]ception|votre commande .+ annul[ée]e/i.test(subject)
+  ) {
+    return null;
   }
 
-  const payload = {
-    message: "Mettre à jour le catalogue des annonces",
-    content: Utilities.base64Encode(Utilities.newBlob(content).getBytes()),
-    branch: properties.getProperty("GITHUB_BRANCH") || "main"
-  };
-  if (sha) payload.sha = sha;
-  const result = UrlFetchApp.fetch(apiUrl, {
-    method: "put",
-    contentType: "application/json",
-    headers: authHeaders,
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  });
-  if (result.getResponseCode() < 200 || result.getResponseCode() >= 300) {
-    throw new Error("Écriture GitHub impossible (HTTP " + result.getResponseCode() + ") : " +
-      result.getContentText());
+  const adInfo = extractAdUrlAndId_(html, plain);
+  const imageUrl = extractImageUrl_(html);
+
+  // 1. Modification d'annonce en ligne
+  let m = subject.match(/^La modification de votre annonce\s+["«“](.+?)["»”]\s+est en ligne/i);
+  if (m) {
+    return {
+      type: "updated",
+      id: adInfo.id,
+      lien: adInfo.url,
+      category: adInfo.category,
+      titre: cleanTitle_(m[1]),
+      prix: extractPrice_(html, plain, "online"),
+      imageUrl: imageUrl
+    };
   }
+
+  // 2. Mise en ligne d'une nouvelle annonce
+  m = subject.match(/^Votre annonce\s+["«“](.+?)["»”]\s+est en ligne/i);
+  if (m) {
+    return {
+      type: "online",
+      id: adInfo.id,
+      lien: adInfo.url,
+      category: adInfo.category,
+      titre: cleanTitle_(m[1]),
+      prix: extractPrice_(html, plain, "online"),
+      imageUrl: imageUrl
+    };
+  }
+
+  // 3. Annonce vendue
+  m = subject.match(/^(.+?)\s+s['’]est vendu\b/i);
+  if (m || /bdc_seller_confirm_availability/i.test(html) || /vous a achet[ée]\s*:/i.test(plain)) {
+    const soldTitle = m
+      ? cleanTitle_(m[1])
+      : extractSoldTitleFallback_(plain);
+    if (!soldTitle) return null;
+
+    return {
+      type: "sold",
+      id: adInfo.id,
+      lien: adInfo.url,
+      category: adInfo.category,
+      titre: soldTitle,
+      prix: extractPrice_(html, plain, "sold"),
+      imageUrl: imageUrl
+    };
+  }
+
+  // 4. Suppression d'annonce
+  if (/^Suppression de vos annonces\b/i.test(subject) || /ads_batch_deleted/i.test(html)) {
+    const flatPlain = normalizeSpaces_(decodeHtmlEntities_(plain));
+    const delMatch = flatPlain.match(
+      /Votre annonce\s+(.+?)\s+a bien [ée]t[ée] supprim[ée]e\s+du site leboncoin\.fr/i
+    );
+    if (!delMatch) return null;
+
+    return {
+      type: "deleted",
+      id: "",
+      lien: "",
+      category: "",
+      titre: cleanTitle_(delMatch[1]),
+      prix: "",
+      imageUrl: ""
+    };
+  }
+
+  // 5. Annonce refusée
+  m = subject.match(/^Votre annonce\s+["«“](.+?)["»”]\s+a [ée]t[ée] refus[ée]e/i);
+  if (m) {
+    return {
+      type: "refused",
+      id: adInfo.id,
+      lien: "", // Ne pas stocker le lien /corriger
+      category: "",
+      titre: cleanTitle_(m[1]),
+      prix: "",
+      imageUrl: ""
+    };
+  }
+
+  return null;
+}
+
+function extractAdUrlAndId_(html, plain) {
+  const haystack = html + "\n" + plain;
+
+  // Format standard : https://www.leboncoin.fr/ad/ordinateurs/3323782719
+  let m = haystack.match(/https:\/\/www\.leboncoin\.fr\/ad\/([a-z0-9_-]+)\/(\d+)/i);
+  if (m) {
+    return {
+      url: "https://www.leboncoin.fr/ad/" + m[1] + "/" + m[2],
+      category: m[1].toLowerCase(),
+      id: m[2]
+    };
+  }
+
+  // Fallback pour email de refus : https://www.leboncoin.fr/annonce/3322239257/corriger
+  m = haystack.match(/https:\/\/www\.leboncoin\.fr\/annonce\/(\d+)(?:\/corriger)?/i);
+  if (m) {
+    return { url: "", category: "", id: m[1] };
+  }
+
+  return { url: "", category: "", id: "" };
+}
+
+/**
+ * Extrait le prix UNIQUEMENT depuis sa balise HTML dédiée (évite le bug du code postal 22400 collé).
+ */
+function extractPrice_(html, plain, mode) {
+  if (mode === "online") {
+    // Dans ads_accepted_ad_v2 : <span ...>119 €</span>
+    const spanMatches = [...html.matchAll(/<span[^>]*>\s*([\d\s\u00a0\u202f.,]{1,12})\s*(?:€|&euro;)\s*<\/span>/gi)];
+    for (const match of spanMatches) {
+      const price = parsePriceNumber_(decodeHtmlEntities_(match[1]));
+      if (price !== "") return price;
+    }
+  }
+
+  if (mode === "sold") {
+    // Dans bdc_seller_confirm_availability : <td ...>430 €</td>
+    const tdMatches = [...html.matchAll(/<td[^>]*>\s*([\d\s\u00a0\u202f.,]{1,12})\s*(?:€|&euro;)\s*<\/td>/gi)];
+    for (const match of tdMatches) {
+      const price = parsePriceNumber_(decodeHtmlEntities_(match[1]));
+      if (price !== "") return price;
+    }
+    // Fallback phrase : "Bonne nouvelle, leotom a effectué un achat de 430 € !"
+    const cleanHtmlText = normalizeSpaces_(decodeHtmlEntities_(html.replace(/<[^>]+>/g, " ")));
+    const mAchat = cleanHtmlText.match(/a effectu[ée]\s+un\s+achat\s+de\s+([\d\s\u00a0\u202f.,]{1,12})\s*€/i);
+    if (mAchat) {
+      const price = parsePriceNumber_(mAchat[1]);
+      if (price !== "") return price;
+    }
+  }
+
+  // Fallback texte brut strictement sur une ligne dédiée (jamais de concaténation avec 22400)
+  const lineMatch = decodeHtmlEntities_(plain).match(/^\s*(\d[\d\s\u00a0\u202f.,]{0,9})\s*€\s*$/m);
+  if (lineMatch) {
+    return parsePriceNumber_(lineMatch[1]);
+  }
+
+  return "";
+}
+
+/**
+ * Extrait uniquement les vraies photos d'annonce (img.leboncoin.fr/api/v1/...),
+ * jamais les logos ou étoiles Trustpilot.
+ */
+function extractImageUrl_(html) {
+  const m = html.match(/https:\/\/img\.leboncoin\.fr\/api\/v1\/[^\s"')>;]+/i);
+  if (!m) return "";
+  return decodeHtmlEntities_(m[0]);
+}
+
+function extractSoldTitleFallback_(plain) {
+  const m = decodeHtmlEntities_(plain).match(/vous a achet[ée]\s*:\s*\n+\s*([^\n]+?)\s*\n/i);
+  return m ? cleanTitle_(m[1]) : "";
+}
+
+// ==================== LOGIQUE D'APPLICATION AU TABLEUR ====================
+
+function applyEventToTable_(state, parsed, dateLabel) {
+  const idx = findRowIndex_(state, parsed);
+
+  // Cas 1 : l'annonce existe déjà dans le tableur
+  if (idx !== -1) {
+    const row = state.rows[idx];
+    const currentStatus = String(row.statut || "").trim();
+
+    if (parsed.id) row.id = String(parsed.id);
+    if (parsed.lien) row.lien = parsed.lien;
+    if (parsed.titre && parsed.type !== "deleted" && parsed.type !== "refused") {
+      row.titre = parsed.titre;
+    }
+    if (parsed.prix !== "") {
+      row.prix = parsed.prix;
+    }
+    if (parsed.imageUrl && (!row.image_url || !CONFIG.KEEP_MANUAL_IMAGE)) {
+      row.image_url = parsed.imageUrl;
+    }
+
+    if (parsed.type === "online" || parsed.type === "updated") {
+      row.statut = "En ligne";
+    } else if (parsed.type === "sold") {
+      row.statut = "Vendu";
+    } else if (parsed.type === "deleted") {
+      // PROTECTION : la suppression auto envoyée après une vente ne doit JAMAIS écraser "Vendu"
+      if (currentStatus.toLowerCase() === "vendu") {
+        return { action: "ignored", note: "vendu_conserve" };
+      }
+      row.statut = "Supprimée";
+    } else if (parsed.type === "refused") {
+      if (currentStatus.toLowerCase() === "vendu") {
+        return { action: "ignored", note: "vendu_conserve" };
+      }
+      row.statut = "Refusée";
+    }
+
+    row.maj_le = dateLabel;
+    row._dirty = true;
+    return { action: "updated", note: "" };
+  }
+
+  // Cas 2 : l'annonce n'existe pas encore dans le tableur
+  if (parsed.type === "deleted") {
+    return { action: "ignored", note: "suppression_sans_ligne" };
+  }
+  if (parsed.type === "refused" && !CONFIG.CREATE_ON_REFUSED) {
+    return { action: "ignored", note: "refus_sans_ligne" };
+  }
+  if (CONFIG.FILTER_PC_ONLY && !isPcAnnouncement_(parsed)) {
+    return { action: "ignored", note: "filtre_non_pc" };
+  }
+
+  const newRow = {};
+  ANNOUNCEMENT_HEADERS.forEach(h => {
+    newRow[h] = "";
+  });
+
+  newRow.id = parsed.id ? String(parsed.id) : "";
+  newRow.titre = parsed.titre || "";
+  newRow.prix = parsed.prix !== "" ? parsed.prix : "";
+  newRow.lien = parsed.lien || "";
+  newRow.statut = parsed.type === "sold" ? "Vendu" : parsed.type === "refused" ? "Refusée" : "En ligne";
+  newRow.image_url = parsed.imageUrl || "";
+  newRow.maj_le = dateLabel;
+  newRow._dirty = true;
+
+  state.rows.push(newRow);
+  return { action: "created", note: "" };
+}
+
+function isPcAnnouncement_(parsed) {
+  const title = (parsed.titre || "").toLowerCase();
+
+  // Exclusion des services cloud gaming et annonces manifestement hors PC complet
+  if (/\b(navigateur|cloud|volant|manette|jordan|chaussure|carte\s+m[eè]re|barrette|ram\s+seule|clavier|souris|[eé]cran|casque)\b/i.test(title)) {
+    return false;
+  }
+
+  // Si on a la catégorie URL, on privilégie /ad/ordinateurs/
+  if (parsed.category && parsed.category !== "ordinateurs") {
+    return false;
+  }
+
+  // Doit mentionner un PC / tour / config / ordinateur
+  return /\b(pc|ordinateur|tour|config(?:uration)?)\b/i.test(title);
+}
+
+function findRowIndex_(state, parsed) {
+  // 1. Matching exact par ID Leboncoin (fiable même si le titre change)
+  if (parsed.id) {
+    const targetId = String(parsed.id).trim();
+    for (let i = 0; i < state.rows.length; i++) {
+      if (String(state.rows[i].id || "").trim() === targetId) {
+        return i;
+      }
+    }
+  }
+
+  // 2. Matching exact par titre normalisé
+  const targetTitle = normalizeTitle_(parsed.titre);
+  if (!targetTitle) return -1;
+
+  for (let i = 0; i < state.rows.length; i++) {
+    if (normalizeTitle_(state.rows[i].titre) === targetTitle) {
+      return i;
+    }
+  }
+
+  // 3. Fallback sécurisé : correspondance partielle uniquement si titre long (>= 18 car.) et UNIQUE
+  if (targetTitle.length >= 18) {
+    const candidates = [];
+    for (let i = 0; i < state.rows.length; i++) {
+      const rowTitle = normalizeTitle_(state.rows[i].titre);
+      if (rowTitle.length >= 18 && (rowTitle.includes(targetTitle) || targetTitle.includes(rowTitle))) {
+        candidates.push(i);
+      }
+    }
+    if (candidates.length === 1) return candidates[0];
+  }
+
+  return -1;
+}
+
+// ==================== ACCÈS GOOGLE SHEETS ====================
+
+function ensureSheets_(ss) {
+  let annSheet = ss.getSheetByName(CONFIG.ANNOUNCEMENTS_SHEET);
+  if (!annSheet) {
+    annSheet = ss.insertSheet(CONFIG.ANNOUNCEMENTS_SHEET);
+  }
+  const headerMap = ensureHeaders_(annSheet, ANNOUNCEMENT_HEADERS);
+
+  let logSheet = ss.getSheetByName(CONFIG.LOGS_SHEET);
+  if (!logSheet) {
+    logSheet = ss.insertSheet(CONFIG.LOGS_SHEET);
+  }
+  ensureHeaders_(logSheet, LOG_HEADERS);
+
+  return { annSheet, logSheet, headerMap };
+}
+
+function ensureHeaders_(sheet, expectedHeaders) {
+  const lastCol = Math.max(sheet.getLastColumn(), 0);
+  let headers = lastCol > 0
+    ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h).trim())
+    : [];
+
+  let changed = false;
+  expectedHeaders.forEach(h => {
+    if (!headers.includes(h)) {
+      headers.push(h);
+      changed = true;
+    }
+  });
+
+  if (changed || lastCol === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+
+  const map = {};
+  headers.forEach((h, idx) => {
+    if (h) map[h] = idx;
+  });
+  return map;
+}
+
+function loadProcessedMessageIds_(logSheet) {
+  const set = new Set();
+  const lastRow = logSheet.getLastRow();
+  if (lastRow <= 1) return set;
+
+  const vals = logSheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  vals.forEach(r => {
+    const id = String(r[0] || "").trim();
+    if (id) set.add(id);
+  });
+  return set;
+}
+
+function loadAnnouncements_(annSheet, headerMap) {
+  const totalCols = Math.max(annSheet.getLastColumn(), Object.keys(headerMap).length);
+  const lastRow = annSheet.getLastRow();
+  const rows = [];
+
+  if (lastRow > 1) {
+    const rawValues = annSheet.getRange(2, 1, lastRow - 1, totalCols).getValues();
+    rawValues.forEach(arr => {
+      const obj = { _raw: arr.slice(), _dirty: false };
+      Object.keys(headerMap).forEach(key => {
+        obj[key] = arr[headerMap[key]];
+      });
+      rows.push(obj);
+    });
+  }
+
+  return { rows, totalCols };
+}
+
+function saveAnnouncements_(annSheet, headerMap, state) {
+  const hasDirty = state.rows.some(r => r._dirty);
+  if (!hasDirty || state.rows.length === 0) return;
+
+  const output = state.rows.map(obj => {
+    const arr = obj._raw ? obj._raw.slice() : new Array(state.totalCols).fill("");
+    while (arr.length < state.totalCols) arr.push("");
+    Object.keys(headerMap).forEach(key => {
+      if (obj[key] !== undefined) arr[headerMap[key]] = obj[key];
+    });
+    return arr;
+  });
+
+  // Forcer le format texte sur la colonne "id" et "maj_le" pour éviter les conversions auto
+  if (headerMap.id !== undefined) {
+    annSheet.getRange(2, headerMap.id + 1, output.length, 1).setNumberFormat("@");
+  }
+  if (headerMap.maj_le !== undefined) {
+    annSheet.getRange(2, headerMap.maj_le + 1, output.length, 1).setNumberFormat("@");
+  }
+
+  annSheet.getRange(2, 1, output.length, state.totalCols).setValues(output);
+}
+
+function appendLogRows_(logSheet, rows) {
+  const startRow = logSheet.getLastRow() + 1;
+  logSheet.getRange(startRow, 1, rows.length, LOG_HEADERS.length).setValues(rows);
+}
+
+// ==================== UTILITAIRES ====================
+
+function decodeHtmlEntities_(text) {
+  if (!text) return "";
+  return String(text)
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&euro;/gi, "€")
+    .replace(/&laquo;/gi, "«")
+    .replace(/&raquo;/gi, "»")
+    .replace(/&apos;|&#0*39;/gi, "'")
+    .replace(/&quot;|&#0*34;/gi, '"')
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)));
+}
+
+function normalizeSpaces_(text) {
+  return String(text || "")
+    .replace(/[\u00a0\u202f\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function cleanTitle_(raw) {
+  return normalizeSpaces_(decodeHtmlEntities_(raw)).replace(/^["«“]|["»”]$/g, "").trim();
+}
+
+function normalizeTitle_(raw) {
+  return cleanTitle_(raw)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function parsePriceNumber_(raw) {
+  if (raw === null || raw === undefined) return "";
+  const cleaned = String(raw)
+    .replace(/[\s\u00a0\u202f]/g, "")
+    .replace(",", ".")
+    .replace(/[^0-9.]/g, "");
+  if (!cleaned) return "";
+  const num = parseFloat(cleaned);
+  if (!isFinite(num) || num <= 0 || num > 100000) return "";
+  return Number.isInteger(num) ? num : Math.round(num * 100) / 100;
+}
+
+function formatDate_(date) {
+  return Utilities.formatDate(date, CONFIG.TIMEZONE, "dd/MM/yyyy");
 }
