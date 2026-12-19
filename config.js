@@ -1,5 +1,5 @@
 export const config = {
-  SITE_NAME: "Atelier Pixel",
+  SITE_NAME: "Core Hardware",
   CITY_LABEL: "Lyon et alentours",
   LEBONCOIN_PROFILE_URL: "",
   VINTED_PROFILE_URL: "",
